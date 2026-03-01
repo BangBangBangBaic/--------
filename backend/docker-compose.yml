@@ -1,0 +1,93 @@
+version: '3.8'
+
+services:
+  # ---- Spring Boot 应用 ----
+  app:
+    build: .
+    container_name: learning-recommend-app
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      elasticsearch:
+        condition: service_started
+    environment:
+      - SPRING_PROFILES_ACTIVE=prod
+      - DB_HOST=mysql
+      - DB_USERNAME=learning
+      - DB_PASSWORD=learning_prod_2026
+      - REDIS_HOST=redis
+      - ES_HOST=elasticsearch
+      - JWT_SECRET=YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoxMjM0NTY3ODkwMTIzNDU2Nzg5MA==
+    volumes:
+      - app-logs:/var/log/learning-recommend
+    restart: unless-stopped
+    networks:
+      - learning-network
+
+  # ---- MySQL 8 ----
+  mysql:
+    image: mysql:8.0
+    container_name: learning-recommend-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root123456
+      MYSQL_DATABASE: learning_recommend
+      MYSQL_USER: learning
+      MYSQL_PASSWORD: learning_prod_2026
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - learning-network
+
+  # ---- Redis 7 ----
+  redis:
+    image: redis:7-alpine
+    container_name: learning-recommend-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    networks:
+      - learning-network
+
+  # ---- Elasticsearch 8 ----
+  elasticsearch:
+    image: elasticsearch:8.12.0
+    container_name: learning-recommend-es
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - es-data:/usr/share/elasticsearch/data
+    restart: unless-stopped
+    networks:
+      - learning-network
+
+volumes:
+  mysql-data:
+  redis-data:
+  es-data:
+  app-logs:
+
+networks:
+  learning-network:
+    driver: bridge
